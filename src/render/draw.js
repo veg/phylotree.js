@@ -892,6 +892,10 @@ class TreeRender {
 
     let at_least_one_dimension_fixed = false;
 
+    // pixels per unit of branch length, as the nodes are placed below; the
+    // scale bar is built from the same number so the two cannot disagree
+    let px_per_unit = null;
+
     this.draw_scale_bar = this.options["show-scale"] && this.do_scaling;
 
     // this is a hack so that phylotree.pad_height would return ruler spacing
@@ -1065,6 +1069,10 @@ class TreeRender {
         this.radius *= scaler;
       }
 
+      // d.radius is d.y * scales[1] / size[1] (above), and cartesianToPolar
+      // multiplies it by this.radius
+      px_per_unit = (this.radius * this.scales[1]) / this.size[1];
+
       this.phylotree.nodes.each(d => {
         if (!shown(d)) return;
         cartesianToPolar(
@@ -1133,6 +1141,8 @@ class TreeRender {
     } else {
       this.do_lr();
 
+      px_per_unit = this.scales[1] * 0.8;
+
       this.draw_branch = draw_line;
       this.edge_placer = lineSegmentPlacer;
       this.right_most_leaf = 0;
@@ -1143,7 +1153,7 @@ class TreeRender {
         if (render_nodes.nodeOrAncestorNotshown(d)) return;
 
         d.x *= this.scales[0];
-        d.y *= this.scales[1]*.8;
+        d.y *= px_per_unit;
 
         if (this.options["layout"] == "right-to-left") {
           // For RTL, always add label_width offset to shift tree right,
@@ -1162,7 +1172,7 @@ class TreeRender {
         if (Array.isArray(d.collapsed) && !d.hidden) {
           d.collapsed.forEach(p => {
             p[0] *= this.scales[0];
-            p[1] *= this.scales[1]*.8;
+            p[1] *= px_per_unit;
 
             if (this.options["layout"] == "right-to-left") {
               // same mirroring as d.y above
@@ -1184,6 +1194,11 @@ class TreeRender {
       });
     }
 
+    if (!(px_per_unit > 0 && Number.isFinite(px_per_unit))) {
+      // nothing was laid out at a usable scale, so a bar would measure nothing
+      this.draw_scale_bar = null;
+    }
+
     if (this.draw_scale_bar) {
       let domain_limit, range_limit;
 
@@ -1191,14 +1206,10 @@ class TreeRender {
         range_limit = Math.min(this.radius / 5, 50);
         domain_limit = Math.pow(
           10,
-          Math.ceil(
-            Math.log(((this._extents[1][1] || 1) * range_limit) / this.radius) /
-              Math.log(10)
-          )
+          Math.ceil(Math.log(range_limit / px_per_unit) / Math.log(10))
         );
-        
 
-        range_limit = domain_limit * (this.radius / (this._extents[1][1] || 1));
+        range_limit = domain_limit * px_per_unit;
 
         if (range_limit < 30) {
           let stretch = Math.ceil(30 / range_limit);
@@ -1208,9 +1219,8 @@ class TreeRender {
       } else {
         domain_limit = this._extents[1][1] || 1;
 
-        range_limit =
-          this.size[1] - this.offsets[1] - this.options["left-offset"] - this.shown_font_size;
-     }
+        range_limit = domain_limit * px_per_unit;
+      }
 
       let scale = d3
           .scaleLinear()

@@ -2,7 +2,8 @@
 // cladogram depth, undefined branch lengths, hidden tips in collapsed clades,
 // unary internal nodes, single-node trees, node-span, zero branch lengths,
 // stale links after topology changes, malformed selection options,
-// right-to-left collapsed clades, font size accessors and style_edges(null).
+// right-to-left collapsed clades, font size accessors, style_edges(null)
+// and the scale bar measuring branches as they are drawn.
 const tape = require("tape"),
   { JSDOM } = require("jsdom"),
   phylotree = require("../dist/phylotree");
@@ -255,6 +256,83 @@ tape("render-layout: style_edges(null) clears the styler", function(test) {
   test.doesNotThrow(function() { result = d.style_edges(null); });
   test.equal(result, d, "returns the display");
   test.equal(d.style_edges(), null, "styler cleared");
+  restore();
+  test.end();
+});
+
+// Pixels each branch is drawn with per unit of its length (min and max over
+// the tree) next to the pixels the scale bar gives one unit.
+function drawnScale(r, radial) {
+  const perUnit = [];
+  r.tree.nodes.each(function(n) {
+    const length = +n.data.attribute;
+    if (!n.parent || !(length > 0)) return;
+    const drawn = radial ? n.radius - n.parent.radius : Math.abs(n.y - n.parent.y);
+    perUnit.push(drawn / length);
+  });
+  const scale = r.display.draw_scale_bar.scale();
+  return {
+    min: Math.min.apply(null, perUnit),
+    max: Math.max.apply(null, perUnit),
+    bar: scale(1) - scale(0)
+  };
+}
+
+tape("render-layout: scale bar uses the scale the branches are drawn with", function(test) {
+  const newick =
+    "((A:0.02,B:0.01):0.03,(C:0.03,D:0.04):0.01,(E:0.05,(F:0.01,G:0.02):0.02):0.005);";
+  const fit = {
+    "left-right-spacing": "fit-to-size",
+    "top-bottom-spacing": "fit-to-size",
+    width: 800,
+    height: 300
+  };
+  [
+    ["fixed-step", {}, false],
+    ["fit-to-size", fit, false],
+    ["right-to-left", { layout: "right-to-left" }, false],
+    ["right-to-left fit-to-size", Object.assign({ layout: "right-to-left" }, fit), false],
+    ["radial", { "is-radial": true }, true],
+    ["radial fit-to-size", Object.assign({ "is-radial": true }, fit, { height: 800 }), true]
+  ].forEach(function(layout) {
+    const restore = setupDom();
+    const s = drawnScale(renderNewick(newick, layout[1]), layout[2]);
+    test.ok(s.bar > 0 && Number.isFinite(s.bar), layout[0] + ": bar has a positive scale");
+    test.ok(
+      Math.abs(s.min / s.bar - 1) < 1e-9 && Math.abs(s.max / s.bar - 1) < 1e-9,
+      layout[0] + ": one unit on the bar is one unit of branch length"
+    );
+    restore();
+  });
+  test.end();
+});
+
+tape("render-layout: scale bar ticks sit at the depth they are labelled with", function(test) {
+  const restore = setupDom();
+  const r = renderNewick("(A:1,B:0.5,C:1);", {
+    "left-right-spacing": "fit-to-size",
+    "top-bottom-spacing": "fit-to-size",
+    width: 800,
+    height: 300
+  });
+  // tip A is at depth 1, so its x is the pixel length of one unit
+  const unit = node(r.tree, "A").y;
+  const ticks = Array.from(
+    document.querySelectorAll("#tree .tree-scale-bar .tick")
+  ).filter(function(tick) {
+    return tick.textContent !== "";
+  });
+  test.ok(ticks.length > 1, "labelled ticks drawn");
+  // d3-axis shifts ticks by half a pixel for crisp lines
+  test.ok(
+    ticks.every(function(tick) {
+      const x = parseFloat(
+        /translate\s*\(\s*([-\d.eE]+)/.exec(tick.getAttribute("transform"))[1]
+      );
+      return Math.abs(x - parseFloat(tick.textContent) * unit) < 0.51;
+    }),
+    "every tick is at label * (pixels per unit)"
+  );
   restore();
   test.end();
 });
