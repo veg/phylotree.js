@@ -9138,6 +9138,13 @@
   //   supplementary code points rather than lone surrogates (which are illegal XML).
   // ---------------------------------------------------------------------------
 
+  // XML whitespace production S ::= (#x20 | #x9 | #xD | #xA)+ (same in 1.0 and 1.1).
+  // Deliberately NOT JS `\s`: `\s` also matches U+1680 and U+FEFF, which are valid
+  // NameChars, so `[NameChar]+(?:\s+[NameChar]+)*` has overlapping quantifiers and
+  // backtracks exponentially on a failing match (ReDoS). The separator class must
+  // stay disjoint from the NameChar class.
+  const XML_WS = '\\x20\\x09\\x0D\\x0A';
+
   const buildRegexes = (startChar, char, flags = '') => {
     const ncStart = startChar.replace(':', '');
     const ncChar = char.replace(':', '');
@@ -9148,7 +9155,7 @@
       ncName: new RegExp(`^${ncNamePat}$`, flags),
       qName: new RegExp(`^${ncNamePat}(?::${ncNamePat})?$`, flags),
       nmToken: new RegExp(`^[${char}]+$`, flags),
-      nmTokens: new RegExp(`^[${char}]+(?:\\s+[${char}]+)*$`, flags),
+      nmTokens: new RegExp(`^[${char}]+(?:[${XML_WS}]+[${char}]+)*$`, flags),
     };
   };
 
@@ -9195,7 +9202,7 @@
    *   asciiOnly: skip unicode-aware matching, ASCII names only (default false).
    */
   const qName = (str, { xmlVersion = '1.0', asciiOnly = false } = {}) =>
-    getRegexes(xmlVersion, asciiOnly).qName.test(str);
+    typeof str === 'string' && getRegexes(xmlVersion, asciiOnly).qName.test(str);
 
   class DocTypeReader {
       constructor(options, xmlVersion) {
@@ -18490,6 +18497,10 @@
 
       let at_least_one_dimension_fixed = false;
 
+      // pixels per unit of branch length, as the nodes are placed below; the
+      // scale bar is built from the same number so the two cannot disagree
+      let px_per_unit = null;
+
       this.draw_scale_bar = this.options["show-scale"] && this.do_scaling;
 
       // this is a hack so that phylotree.pad_height would return ruler spacing
@@ -18663,6 +18674,10 @@
           this.radius *= scaler;
         }
 
+        // d.radius is d.y * scales[1] / size[1] (above), and cartesianToPolar
+        // multiplies it by this.radius
+        px_per_unit = (this.radius * this.scales[1]) / this.size[1];
+
         this.phylotree.nodes.each(d => {
           if (!shown(d)) return;
           cartesianToPolar(
@@ -18731,6 +18746,8 @@
       } else {
         this.do_lr();
 
+        px_per_unit = this.scales[1] * 0.8;
+
         this.draw_branch = draw_line;
         this.edge_placer = lineSegmentPlacer;
         this.right_most_leaf = 0;
@@ -18741,7 +18758,7 @@
           if (nodeOrAncestorNotshown(d)) return;
 
           d.x *= this.scales[0];
-          d.y *= this.scales[1]*.8;
+          d.y *= px_per_unit;
 
           if (this.options["layout"] == "right-to-left") {
             // For RTL, always add label_width offset to shift tree right,
@@ -18760,7 +18777,7 @@
           if (Array.isArray(d.collapsed) && !d.hidden) {
             d.collapsed.forEach(p => {
               p[0] *= this.scales[0];
-              p[1] *= this.scales[1]*.8;
+              p[1] *= px_per_unit;
 
               if (this.options["layout"] == "right-to-left") {
                 // same mirroring as d.y above
@@ -18782,6 +18799,11 @@
         });
       }
 
+      if (!(px_per_unit > 0 && Number.isFinite(px_per_unit))) {
+        // nothing was laid out at a usable scale, so a bar would measure nothing
+        this.draw_scale_bar = null;
+      }
+
       if (this.draw_scale_bar) {
         let domain_limit, range_limit;
 
@@ -18789,14 +18811,10 @@
           range_limit = Math.min(this.radius / 5, 50);
           domain_limit = Math.pow(
             10,
-            Math.ceil(
-              Math.log(((this._extents[1][1] || 1) * range_limit) / this.radius) /
-                Math.log(10)
-            )
+            Math.ceil(Math.log(range_limit / px_per_unit) / Math.log(10))
           );
-          
 
-          range_limit = domain_limit * (this.radius / (this._extents[1][1] || 1));
+          range_limit = domain_limit * px_per_unit;
 
           if (range_limit < 30) {
             let stretch = Math.ceil(30 / range_limit);
@@ -18806,9 +18824,8 @@
         } else {
           domain_limit = this._extents[1][1] || 1;
 
-          range_limit =
-            this.size[1] - this.offsets[1] - this.options["left-offset"] - this.shown_font_size;
-       }
+          range_limit = domain_limit * px_per_unit;
+        }
 
         let scale = linear()
             .domain([0, domain_limit])
