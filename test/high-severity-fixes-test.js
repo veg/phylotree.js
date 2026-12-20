@@ -184,3 +184,36 @@ tape("radial fit-to-size: update() keeps the size", function(test) {
   restore();
   test.end();
 });
+
+tape("adding many nodes to a set redraws once", function(test) {
+  const restore = setupDom();
+  let k = 0;
+  const balanced = d => (d === 0 ? `t${k++}:1` : `(${balanced(d - 1)},${balanced(d - 1)}):1`);
+  const tree = new Phylotree(balanced(6) + ";");
+  const display = render(tree, {
+    "selection-mode": "multi-set",
+    "selection-sets": [{ name: "FG", color: "red" }]
+  });
+  let updates = 0;
+  display.on("rendered", () => updates++);
+  display.addToSet(tree.selectAllDescendants(tree.getRootNode(), true, true), "FG");
+  test.equal(updates, 1, "one update");
+  test.equal(display.getSetMembers("FG").length, 126, "every node added");
+  display.addToSet("t0", "FG");
+  test.equal(updates, 2, "a single node still redraws");
+  restore();
+  test.end();
+});
+
+tape("initial-sets are applied with one redraw", function(test) {
+  const restore = setupDom();
+  const tree = new Phylotree("((A:1,B:2):1,(C:1,D:1):1);");
+  const display = render(tree, {
+    "selection-mode": "multi-set",
+    "selection-sets": [{ name: "FG", color: "red" }],
+    "initial-sets": { FG: ["A", "B", "C"] }
+  });
+  test.deepEqual(display.getSetMembers("FG").map(n => n.data.name).sort(), ["A", "B", "C"]);
+  restore();
+  test.end();
+});

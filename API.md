@@ -62,6 +62,10 @@ as well as tagged trees such as
 </dd>
 <dt><a href="#computeMidpoint">computeMidpoint(tree)</a> ⇒ <code>Object</code></dt>
 <dd><p>Compute midpoint of a phylogenetic tree</p>
+<p>The midpoint is the point halfway along the longest path between two tips
+(the tree&#39;s diameter). That path does not have to pass through the current
+root, so it is found on the unrooted tree: the tip farthest from any tip is
+one end of a longest path, and the tip farthest from it is the other end.</p>
 </dd>
 <dt><a href="#deleteANode">deleteANode(The)</a> ⇒</dt>
 <dd><p>Delete a given node.</p>
@@ -307,20 +311,22 @@ const foregroundNodes = tree.getSetMembers('foreground');
 <a name="module_render/selection-sets.addToSet"></a>
 
 ### render/selection-sets.addToSet(node, setName) ⇒ <code>this</code>
-Add a node to a selection set.
+Add a node, or several nodes, to a selection set. An array is added with a
+single redraw.
 
 **Kind**: static method of [<code>render/selection-sets</code>](#module_render/selection-sets)  
 **Returns**: <code>this</code> - For chaining.  
 
 | Param | Type | Description |
 | --- | --- | --- |
-| node | <code>Node</code> \| <code>string</code> | Node object or node name. |
+| node | <code>Node</code> \| <code>string</code> \| <code>Array.&lt;(Node\|string)&gt;</code> | Node object, node name, or an array of them. |
 | setName | <code>string</code> | Target set name. |
 
 **Example**  
 ```js
 tree.addToSet('HUMAN', 'foreground');
 tree.addToSet(nodeObject, 'background');
+tree.addToSet(['HUMAN', 'CHIMP'], 'foreground');
 ```
 <a name="module_render/selection-sets.removeFromSet"></a>
 
@@ -777,9 +783,16 @@ or undefined if there is none.
 ## computeMidpoint(tree) ⇒ <code>Object</code>
 Compute midpoint of a phylogenetic tree
 
+The midpoint is the point halfway along the longest path between two tips
+(the tree's diameter). That path does not have to pass through the current
+root, so it is found on the unrooted tree: the tip farthest from any tip is
+one end of a longest path, and the tip farthest from it is the other end.
+
 **Kind**: global function  
-**Returns**: <code>Object</code> - the calculated midpoint to root on
- { location: root_node, breakpoint: 0 }  
+**Returns**: <code>Object</code> - the calculated midpoint to root on: the node whose branch
+ (to its parent) holds the midpoint, and where on that branch it is, as a
+ fraction of the branch measured from the node, the form reroot() takes;
+ { location: root_node, breakpoint: 0 } when the root is the midpoint  
 
 | Param | Type | Description |
 | --- | --- | --- |

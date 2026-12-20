@@ -190,9 +190,8 @@ class TreeRender {
       Object.entries(this.options["initial-sets"]).forEach(([setName, nodeNames]) => {
         if (!Array.isArray(nodeNames) || !this._selectionSets[setName]) return;
         this.phylotree.__initialSetsApplied = true;
-        nodeNames.forEach(nodeName => {
-          this.addToSet(nodeName, setName);
-        });
+        // one redraw for the whole set
+        this.addToSet(nodeNames, setName);
       });
     }
   }
