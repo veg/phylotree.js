@@ -189,7 +189,10 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
           .on("click", d => {
             menu_object.style("display", "none");
             this.phylotree.reroot(node);
-            this.update();
+            // reroot() renders a new display; this one is detached by now
+            if (this.phylotree.display === this) {
+              this.update();
+            }
           });
       }
 

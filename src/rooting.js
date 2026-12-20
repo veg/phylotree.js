@@ -159,6 +159,8 @@ export function reroot(node, fraction) {
 
   if(!_.isUndefined(this.display)) {
 
+    const old_display = this.display;
+
     // get options
     let options = this.display.options;
     // get container
@@ -173,6 +175,7 @@ export function reroot(node, fraction) {
     delete this.display;
 
     let rendered_tree = this.render(options);
+    carryDisplayState(old_display, rendered_tree);
     rendered_tree.selectionLabel(selectionName);
     rendered_tree.update();
     d3.select(rendered_tree.container).node().appendChild(rendered_tree.show());
@@ -187,6 +190,26 @@ export function reroot(node, fraction) {
 
   return this;
 
+}
+
+// reroot() replaces the TreeRender: hand over what the application set on the
+// old one at runtime (listeners, stylers, labels, spacing, fonts, callbacks,
+// zoom), so a reroot does not silently disconnect the application from the
+// tree. Options passed to render() are reused as they are.
+function carryDisplayState(from, to) {
+  if (!from || !to) return;
+  to._eventListeners = from._eventListeners || {};
+  to.node_styler = from.node_styler;
+  to.edge_styler = from.edge_styler;
+  to._nodeLabel = from._nodeLabel;
+  to.nodeSpan = from.nodeSpan;
+  to.fixed_width = from.fixed_width.slice();
+  to.count_listener_handler = from.count_listener_handler;
+  to.layout_listener_handler = from.layout_listener_handler;
+  to._selectionCallback = from._selectionCallback;
+  to.currentZoomTransform = from.currentZoomTransform;
+  if (to.font_size !== from.font_size) to.fontSize(from.font_size);
+  to.scale_bar_font_size = from.scale_bar_font_size;
 }
 
 export function rootpath(attr_name, store_name) {

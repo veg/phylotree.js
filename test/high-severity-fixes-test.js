@@ -2,9 +2,51 @@
 // clusterPicker and phylopart are covered in metrics-test.js and
 // clustering-fixes-test.js.
 const tape = require("tape"),
+  { JSDOM } = require("jsdom"),
   phylotree = require("../dist/phylotree");
 
 const Phylotree = phylotree.phylotree;
+
+function setupDom() {
+  const dom = new JSDOM('<!DOCTYPE html><div id="tree"></div>');
+  const saved = {};
+  ["window", "document", "CustomEvent"].forEach(function(name) {
+    saved[name] = Object.getOwnPropertyDescriptor(global, name);
+    Object.defineProperty(global, name, {
+      value: name === "window" ? dom.window : dom.window[name],
+      configurable: true,
+      writable: true
+    });
+  });
+  const proto = dom.window.SVGElement.prototype;
+  proto.getBBox = function() {
+    return { x: 0, y: 0, width: (this.textContent || "").length * 6, height: 10 };
+  };
+  proto.getComputedTextLength = function() {
+    return (this.textContent || "").length * 6;
+  };
+  return function restore() {
+    Object.keys(saved).forEach(function(name) {
+      if (saved[name]) Object.defineProperty(global, name, saved[name]);
+      else delete global[name];
+    });
+    dom.window.close();
+  };
+}
+
+function render(tree, options) {
+  const display = tree.render(
+    Object.assign({ container: "#tree", brush: false, "show-menu": false }, options)
+  );
+  document.querySelector("#tree").appendChild(display.show());
+  return display;
+}
+
+function click(element) {
+  element.dispatchEvent(
+    new window.MouseEvent("click", { bubbles: true, cancelable: true })
+  );
+}
 
 // patristic distance between every pair of tips
 function tipDistances(tree) {
@@ -52,5 +94,51 @@ tape("reroot keeps every tip-to-tip distance", function(test) {
   const before = tipDistances(tree);
   tree.reroot(tree.getNodeByName("C"), 0.25);
   test.deepEqual(tipDistances(tree), before, "fraction 0.25");
+  test.end();
+});
+
+tape("reroot keeps the display's listeners, stylers and settings", function(test) {
+  const restore = setupDom();
+  const tree = new Phylotree("((A:1,B:2):3,(C:4,D:5):6);");
+  const display = render(tree, {});
+  let rerooted = 0,
+    clicks = 0;
+  display.on("rerooted", () => rerooted++);
+  display.on("nodeClick", () => clicks++);
+  display.style_nodes(el => el.attr("data-styled", "yes"));
+  display.nodeLabel(n => (n.data.name ? "L_" + n.data.name : ""));
+  display.spacing_x(30);
+
+  tree.reroot(tree.getNodeByName("A"));
+
+  test.notEqual(tree.display, display, "a new display");
+  test.equal(rerooted, 1, "rerooted is delivered");
+  const label = document.querySelector("#tree g.node text");
+  test.equal(label.textContent.slice(0, 2), "L_", "nodeLabel kept");
+  test.equal(document.querySelector("#tree g.node").getAttribute("data-styled"), "yes", "style_nodes kept");
+  test.equal(tree.display.spacing_x(), 30, "spacing kept");
+  click(label);
+  test.equal(clicks, 1, "nodeClick listener kept");
+  restore();
+  test.end();
+});
+
+tape("the menu's reroot does not redraw the detached display", function(test) {
+  const restore = setupDom();
+  const tree = new Phylotree("((A:1,B:2):3,(C:4,D:5):6);");
+  const display = render(tree, { "show-menu": true });
+  let oldUpdates = 0;
+  const update = display.update.bind(display);
+  display.update = function(...args) {
+    oldUpdates++;
+    return update(...args);
+  };
+  const label = [...document.querySelectorAll("#tree g.node text")].find(t => t.textContent === "A");
+  click(label);
+  const item = [...document.querySelectorAll("#tree a")].find(a => a.textContent === "Reroot on this node");
+  click(item);
+  test.notEqual(tree.display, display, "rerooted");
+  test.equal(oldUpdates, 0, "no update() on the old display");
+  restore();
   test.end();
 });
