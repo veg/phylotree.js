@@ -43,10 +43,13 @@ function clusterPicker(
     ? missing_bootstrap_value
     : 1;
 
-  // perform a bottom-up pass of the tree
-  // where each internal node will receive a floating point value
-  // that stores the longest path from the internal node to any of its descendants,
-  // the diameter of the cluster,  is then the sum of longest paths of all of its children
+  // perform a bottom-up pass of the tree where each node receives
+  //   max_path_length: the longest path from the node down to a leaf
+  //   _diameter: the largest distance between two leaves of its subtree.
+  // The diameter is either inside one child's subtree, or the sum of the two
+  // longest child paths (child path + child branch). Summing the paths of
+  // all children overstated it at polytomies, and looking only at paths
+  // through the node missed long pairs inside one child.
   let bl = tree.branch_length_accessor;
 
   // initialize member variables
@@ -56,17 +59,29 @@ function clusterPicker(
       if (!_.isNumber(n._computed_length)) {
         throw "clusterPicker cannot be run on trees with missing branch lengths";
       }
-      n.max_path_length = 0;
     }
+    n.max_path_length = 0;
+    n._diameter = 0;
   });
 
   tree.traverse_and_compute(function(n) {
-    if (n.parent) {
-      n.parent.max_path_length = Math.max(
-        n.parent.max_path_length,
-        n.max_path_length + n._computed_length
-      );
-    }
+    if (!n.children) return;
+    let first = -Infinity,
+      second = -Infinity,
+      inner = 0;
+    n.children.forEach(function(c) {
+      const down = c.max_path_length + c._computed_length;
+      if (down > first) {
+        second = first;
+        first = down;
+      } else if (down > second) {
+        second = down;
+      }
+      inner = Math.max(inner, c._diameter);
+    });
+    n.max_path_length = Math.max(0, first);
+    // a single child adds no new pair of leaves
+    n._diameter = second > -Infinity ? Math.max(inner, first + second) : inner;
   });
 
   var clusters = [];
@@ -82,13 +97,7 @@ function clusterPicker(
       }
 
       if (bs >= bootstrap_threshold) {
-        var my_diameter = _.reduce(
-          n.children,
-          function(c, n) {
-            return n.max_path_length + n._computed_length + c;
-          },
-          0
-        );
+        var my_diameter = n._diameter;
 
         if (my_diameter <= diameter_threshold) {
           clusters.push({ root: n, diameter: my_diameter, bootstrap: bs });
@@ -103,13 +112,11 @@ function clusterPicker(
   // clean up member variables
   tree.traverse_and_compute(
     function(n) {
-      if (n.parent) {
-        delete n._computed_length;
-        delete n.max_path_length;
-      }
+      delete n._computed_length;
+      delete n.max_path_length;
+      delete n._diameter;
     },
-    "post-order",
-    root_node
+    "post-order"
   );
 
   _.each(clusters, function(cluster) {

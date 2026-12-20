@@ -67,6 +67,20 @@ tape("phylopart includes all root path segments", function(test) {
   test.end();
 });
 
+tape("clusterPicker finds the diameter inside one child and at polytomies", function(test) {
+  // (A,B) are 20 apart: the clade ((A,B),C) is not a cluster under 15
+  let t1 = new phylotree.phylotree("(((A:10,B:10)90:0.1,C:0.1)95:1,D:30);");
+  test.notOk(
+    phylotree.clusterPicker(t1, 0, 15).some(c => c.members.length === 3),
+    "((A,B),C) rejected"
+  );
+  // a polytomy of three 1-length tips has diameter 2, not 3
+  let t2 = new phylotree.phylotree("((A:1,B:1,C:1)99:5,D:20);");
+  let c2 = phylotree.clusterPicker(t2, 0, 2.5);
+  test.ok(c2.some(c => c.members.length === 3 && c.diameter === 2), "polytomy accepted");
+  test.end();
+});
+
 tape("clusterPicker accepts an unbounded diameter", function(test) {
   let tree = new phylotree.phylotree("((A:1,B:1):1,(C:1,D:1):1);");
   test.doesNotThrow(function() {
