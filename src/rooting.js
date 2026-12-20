@@ -92,12 +92,13 @@ export function reroot(node, fraction) {
           current_node.children.splice(remove_idx, 1);
         }
 
+        // the parent becomes a child of current_node: its new branch is the
+        // edge current_node -> parent, whose length is in stashed_bl. Always
+        // swap: skipping it when the parent's value was undefined, or storing
+        // it on the old root (whose accessor value is 0), lost that length.
         let t = current_node.parent.data.__mapped_bl;
-
-        if (t !== undefined) {
-          current_node.parent.data.__mapped_bl = stashed_bl;
-          stashed_bl = t;
-        }
+        current_node.parent.data.__mapped_bl = stashed_bl;
+        stashed_bl = t;
 
         remove_me = current_node;
         current_node = current_node.parent;
@@ -105,6 +106,11 @@ export function reroot(node, fraction) {
 
       remove_idx = current_node.children.indexOf(remove_me);
       current_node.children.splice(remove_idx, 1);
+
+      // current_node is the old root: it is dropped, and its remaining
+      // children hang from remove_me through the edge remove_me -> old root,
+      // whose length the loop stored on the old root
+      stashed_bl = current_node.data.__mapped_bl;
 
     } else {
 
