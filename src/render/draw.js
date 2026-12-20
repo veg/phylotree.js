@@ -190,9 +190,8 @@ class TreeRender {
       Object.entries(this.options["initial-sets"]).forEach(([setName, nodeNames]) => {
         if (!Array.isArray(nodeNames) || !this._selectionSets[setName]) return;
         this.phylotree.__initialSetsApplied = true;
-        nodeNames.forEach(nodeName => {
-          this.addToSet(nodeName, setName);
-        });
+        // one redraw for the whole set
+        this.addToSet(nodeNames, setName);
       });
     }
   }
@@ -237,6 +236,10 @@ class TreeRender {
     }
 
     let phylo_attr = attr;
+
+    // the size fit-to-size layouts fit into; this.size itself is replaced
+    // by the drawn size after every update (resizeSvg)
+    this.fit_size = [phylo_attr[0], phylo_attr[1]];
 
     if (this.options["top-bottom-spacing"] != "fixed-step") {
       this.size[0] = phylo_attr[0];
@@ -851,6 +854,18 @@ class TreeRender {
    * @returns The current ``phylotree``.
    */
   placenodes() {
+    // fit-to-size dimensions start from the requested size every time: after
+    // a radial update this.size holds the drawn size (2 x radius + padding),
+    // and fitting into that made the tree shrink on every update
+    if (this.fit_size && !this.unrooted()) {
+      if (this.options["top-bottom-spacing"] != "fixed-step") {
+        this.size[0] = this.fit_size[0];
+      }
+      if (this.options["left-right-spacing"] != "fixed-step") {
+        this.size[1] = this.fit_size[1];
+      }
+    }
+
     render_nodes.markNotshownSubtrees(this.phylotree.nodes);
 
     this._extents = [
@@ -1073,6 +1088,12 @@ class TreeRender {
       // multiplies it by this.radius
       px_per_unit = (this.radius * this.scales[1]) / this.size[1];
 
+      // angles span the same circumference as above (d.angle, text_angle and
+      // the annular shift use effective_span): with fit-to-size, size[0] is
+      // the requested height, and using it put the tips on a different
+      // angle from their labels and left a gap in the circle
+      const polar_size = [effective_span, this.size[1]];
+
       this.phylotree.nodes.each(d => {
         if (!shown(d)) return;
         cartesianToPolar(
@@ -1081,7 +1102,7 @@ class TreeRender {
           annular_shift,
           this.radial_center,
           this.scales,
-          this.size
+          polar_size
         );
 
         max_r = Math.max(max_r, d.radius);
@@ -1113,7 +1134,7 @@ class TreeRender {
               annular_shift,
               this.radial_center,
               this.scales,
-              this.size
+              polar_size
             );
             return [z.x, z.y];
           });

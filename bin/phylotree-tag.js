@@ -83,15 +83,17 @@ fs.readFile(program.args[0], (err, newick_data) => {
         break;
 
       case "all":
-        // Tag internal node if all descendants have the same non-empty tag
+        // Tag an internal node if all the leaves below it have the same
+        // non-empty tag. Untagged leaves count: filtering them out tagged a
+        // node as soon as one leaf below it was tagged.
         tree.traverse_and_compute((node) => {
           if (!tree.isLeafNode(node)) {
-            const descendantTags = _.uniq(
-              node.descendants().map((d) => d.data.annotation), // Get all annotations, including empty ones
-            ).filter((tag) => tag !== ""); // Filter out empty annotations
+            const leafTags = _.uniq(
+              node.leaves().map((d) => d.data.annotation || ""),
+            );
 
-            if (descendantTags.length === 1) {
-              node.data.annotation = descendantTags[0];
+            if (leafTags.length === 1 && leafTags[0] !== "") {
+              node.data.annotation = leafTags[0];
             }
           }
         });

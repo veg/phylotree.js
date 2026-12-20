@@ -101,8 +101,8 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
             menu_object.style("display", "none");
             const nodes = phylotree.selectAllDescendants(node, true, true);
             if (this.options["selection-mode"] === "multi-set" && this._activeSetName) {
-              nodes.forEach(n => this.addToSet(n, this._activeSetName));
-              this.update();
+              // one update for the whole batch, not one per node
+              this.addToSet(nodes, this._activeSetName);
             } else {
               this.modifySelection(nodes);
             }
@@ -117,8 +117,8 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
             menu_object.style("display", "none");
             const nodes = phylotree.selectAllDescendants(node, true, false);
             if (this.options["selection-mode"] === "multi-set" && this._activeSetName) {
-              nodes.forEach(n => this.addToSet(n, this._activeSetName));
-              this.update();
+              // one update for the whole batch, not one per node
+              this.addToSet(nodes, this._activeSetName);
             } else {
               this.modifySelection(nodes);
             }
@@ -133,8 +133,8 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
             menu_object.style("display", "none");
             const nodes = phylotree.selectAllDescendants(node, false, true);
             if (this.options["selection-mode"] === "multi-set" && this._activeSetName) {
-              nodes.forEach(n => this.addToSet(n, this._activeSetName));
-              this.update();
+              // one update for the whole batch, not one per node
+              this.addToSet(nodes, this._activeSetName);
             } else {
               this.modifySelection(nodes);
             }
@@ -153,7 +153,6 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
             menu_object.style("display", "none");
             if (this.options["selection-mode"] === "multi-set" && this._activeSetName) {
               this.addToSet(node, this._activeSetName);
-              this.update();
             } else {
               this.modifySelection([node]);
             }
@@ -168,8 +167,8 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
             menu_object.style("display", "none");
             const nodes = this.phylotree.pathToRoot(node);
             if (this.options["selection-mode"] === "multi-set" && this._activeSetName) {
-              nodes.forEach(n => this.addToSet(n, this._activeSetName));
-              this.update();
+              // one update for the whole batch, not one per node
+              this.addToSet(nodes, this._activeSetName);
             } else {
               this.modifySelection(nodes);
             }
@@ -189,7 +188,10 @@ export function nodeDropdownMenu(node, container, phylotree, options, event) {
           .on("click", d => {
             menu_object.style("display", "none");
             this.phylotree.reroot(node);
-            this.update();
+            // reroot() renders a new display; this one is detached by now
+            if (this.phylotree.display === this) {
+              this.update();
+            }
           });
       }
 

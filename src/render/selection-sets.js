@@ -130,14 +130,16 @@ export function getSetMembers(setName) {
 }
 
 /**
- * Add a node to a selection set.
+ * Add a node, or several nodes, to a selection set. An array is added with a
+ * single redraw.
  *
- * @param {Node|string} node - Node object or node name.
+ * @param {Node|string|Array<Node|string>} node - Node object, node name, or an array of them.
  * @param {string} setName - Target set name.
  * @returns {this} For chaining.
  * @example
  * tree.addToSet('HUMAN', 'foreground');
  * tree.addToSet(nodeObject, 'background');
+ * tree.addToSet(['HUMAN', 'CHIMP'], 'foreground');
  */
 export function addToSet(node, setName) {
   if (!this._selectionSets || !this._selectionSets[setName]) {
@@ -145,13 +147,21 @@ export function addToSet(node, setName) {
     return this;
   }
 
-  // Membership is keyed by node identity; names are resolved here so that
-  // unnamed or duplicate-named nodes do not share membership.
-  const nodeObj = typeof node === "string"
-    ? this.phylotree.getNodeByName(node)
-    : node;
+  // An array adds every node with a single redraw at the end; adding nodes
+  // one call at a time redrew the whole tree for each of them (510 updates
+  // for "All descendant branches" on a 256-tip tree).
+  const batch = Array.isArray(node) ? node : [node];
+  let added = 0;
 
-  if (nodeObj) {
+  batch.forEach(one => {
+    // Membership is keyed by node identity; names are resolved here so that
+    // unnamed or duplicate-named nodes do not share membership.
+    const nodeObj = typeof one === "string"
+      ? this.phylotree.getNodeByName(one)
+      : one;
+
+    if (!nodeObj) return;
+
     // Remove from all other sets (mutually exclusive)
     Object.keys(this._selectionSets).forEach(otherSet => {
       this._selectionSets[otherSet].members.delete(nodeObj);
@@ -159,6 +169,7 @@ export function addToSet(node, setName) {
 
     this._selectionSets[setName].members.add(nodeObj);
     nodeObj._selectionSet = setName;
+    added++;
 
     this.emit("setChange", {
       action: "add",
@@ -166,8 +177,11 @@ export function addToSet(node, setName) {
       node: nodeObj,
       allSets: this._getSetsSummary()
     });
+  });
 
-    this.refresh();
+  if (added) {
+    // update() reclassifies and restyles every branch (refresh() did the
+    // same work a second time)
     this.update();
   }
 
@@ -203,7 +217,6 @@ export function removeFromSet(node, setName) {
       allSets: this._getSetsSummary()
     });
 
-    this.refresh();
     this.update();
   }
 

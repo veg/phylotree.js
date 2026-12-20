@@ -390,7 +390,8 @@ declare class TreeRender {
   getSetMembers(setName: string): PhylotreeNode[];
 
   /** Add a node (or node name) to a selection set, removing it from the others */
-  addToSet(node: PhylotreeNode | string, setName: string): this;
+  /** Add one node, or several with a single redraw */
+  addToSet(node: PhylotreeNode | string | Array<PhylotreeNode | string>, setName: string): this;
 
   /** Remove a node (or node name) from a selection set */
   removeFromSet(node: PhylotreeNode | string, setName: string): this;

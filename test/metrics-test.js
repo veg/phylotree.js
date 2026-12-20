@@ -45,7 +45,27 @@ tape("should compute midpoint", function(test) {
   let phylo = new phylotree.phylotree(newick_string);
   let midpoint = phylotree.computeMidpoint(phylo);
 
-  test.equal(midpoint.location.data.name, 'D998_15_KX108943_camel_2015-04-23');
+  // The longest tip-to-tip path of this tree (0.00943) runs from
+  // D998_15_KX108943_camel_2015-04-23 to Riyadh_Ry86_2015_KT368879_camel_2015-03
+  // and does not pass through the root. The point this test used to expect,
+  // on D998's own branch, is 0.0033 from one end and 0.0061 from the other;
+  // the midpoint is 0.004715 from both, on an internal branch.
+  test.ok(midpoint.location.children, "on an internal branch");
+  let bl = phylo.branch_length_accessor;
+  let ends = ["D998_15_KX108943_camel_2015-04-23", "Riyadh_Ry86_2015_KT368879_camel_2015-03"];
+  let distances = ends.map(function(name) {
+    let tip = phylo.getNodeByName(name), path = new Map(), d = 0;
+    for (let x = tip; x; x = x.parent) { path.set(x, d); if (x.parent) d += bl(x); }
+    let L = bl(midpoint.location);
+    if (path.has(midpoint.location)) return path.get(midpoint.location) + midpoint.breakpoint * L;
+    let up = (1 - midpoint.breakpoint) * L;
+    for (let y = midpoint.location.parent; y; y = y.parent) {
+      if (path.has(y)) return up + path.get(y);
+      up += bl(y);
+    }
+  });
+  test.ok(Math.abs(distances[0] - distances[1]) < 1e-12, "equidistant from both ends");
+  test.ok(Math.abs(distances[0] - 0.0094300236 / 2) < 1e-9, "half the longest path");
   test.end();
 
 });
