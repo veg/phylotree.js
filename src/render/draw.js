@@ -238,6 +238,10 @@ class TreeRender {
 
     let phylo_attr = attr;
 
+    // the size fit-to-size layouts fit into; this.size itself is replaced
+    // by the drawn size after every update (resizeSvg)
+    this.fit_size = [phylo_attr[0], phylo_attr[1]];
+
     if (this.options["top-bottom-spacing"] != "fixed-step") {
       this.size[0] = phylo_attr[0];
     }
@@ -851,6 +855,18 @@ class TreeRender {
    * @returns The current ``phylotree``.
    */
   placenodes() {
+    // fit-to-size dimensions start from the requested size every time: after
+    // a radial update this.size holds the drawn size (2 x radius + padding),
+    // and fitting into that made the tree shrink on every update
+    if (this.fit_size && !this.unrooted()) {
+      if (this.options["top-bottom-spacing"] != "fixed-step") {
+        this.size[0] = this.fit_size[0];
+      }
+      if (this.options["left-right-spacing"] != "fixed-step") {
+        this.size[1] = this.fit_size[1];
+      }
+    }
+
     render_nodes.markNotshownSubtrees(this.phylotree.nodes);
 
     this._extents = [

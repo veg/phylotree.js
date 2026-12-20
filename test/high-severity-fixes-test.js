@@ -174,3 +174,13 @@ tape("radial fit-to-size: labels are rotated to their tip's angle", function(tes
   restore();
   test.end();
 });
+
+tape("radial fit-to-size: update() keeps the size", function(test) {
+  const restore = setupDom();
+  const { display } = renderRadialFitToSize();
+  const radius = display.radius;
+  for (let i = 0; i < 4; i++) display.update();
+  test.equal(display.radius, radius, "radius unchanged after 4 updates");
+  restore();
+  test.end();
+});
