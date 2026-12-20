@@ -217,3 +217,21 @@ tape("initial-sets are applied with one redraw", function(test) {
   restore();
   test.end();
 });
+
+tape("NEXUS: [&...] comments with commas do not split nodes", function(test) {
+  const nexus = `#NEXUS
+begin trees;
+  tree TREE1 = [&R] ((A[&height=1,height_95%_HPD={0.5,1.5}]:1,B[&height=1]:1)[&height=2,posterior=1]:1,C[&height=1]:2);
+end;`;
+  const tree = new Phylotree(nexus, { type: "nexus" });
+  test.deepEqual(tree.getTips().map(n => n.data.name).sort(), ["A", "B", "C"]);
+  test.equal(tree.branch_length_accessor(tree.getNodeByName("C")), 2, "lengths kept");
+
+  // a quoted label may still contain [ ... ]
+  const quoted = new Phylotree(
+    "#NEXUS\nbegin trees;\n  tree T = ('A [x]':1,B:1);\nend;",
+    { type: "nexus" }
+  );
+  test.deepEqual(quoted.getTips().map(n => n.data.name).sort(), ["A [x]", "B"]);
+  test.end();
+});

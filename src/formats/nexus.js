@@ -111,6 +111,32 @@ function splitOutside(str, sep) {
   return parts;
 }
 
+// Remove [comments] (nested ones included) outside 'quoted labels'.
+function stripComments(str) {
+  let out = '', quoted = false, comment = 0;
+  for (let i = 0; i < str.length; i++) {
+    let c = str[i];
+    if (comment) {
+      if (c === ']') comment--;
+      else if (c === '[') comment++;
+      continue;
+    }
+    if (quoted) {
+      if (c === "'") {
+        if (str[i + 1] === "'") { out += "''"; i++; continue; }
+        quoted = false;
+      }
+    } else if (c === "'") {
+      quoted = true;
+    } else if (c === '[') {
+      comment = 1;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
 export default function loadTree(buf, options) {
 
   // if filename, then load from filesystem
@@ -156,8 +182,17 @@ export default function loadTree(buf, options) {
     });
   }
 
+  // NEXUS comments are [...]: unless the caller asked for [ ] annotations,
+  // drop them, so that commas inside BEAST or MrBayes comments
+  // ([&height_95%_HPD={0.5,1.5}]) are not read as new nodes
+  let parser_options = options || {};
+  let newick = tree;
+  if (parser_options.left_delimiter !== "[") {
+    newick = stripComments(newick);
+  }
+
   // Identify start of newick string
-  let result = newickParser(tree + ';', options);
+  let result = newickParser(newick + ';', parser_options);
 
   if(result.json && !_.isEmpty(translate)) {
     let translateTips = node => {
