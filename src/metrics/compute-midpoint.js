@@ -1,9 +1,16 @@
 /**
  * Compute midpoint of a phylogenetic tree
- * 
- * @param {Object} tree -- the phylotree.js tree object 
- * @return {Object} the calculated midpoint to root on
- *  { location: root_node, breakpoint: 0 }
+ *
+ * The midpoint is the point halfway along the longest path between two tips
+ * (the tree's diameter). That path does not have to pass through the current
+ * root, so it is found on the unrooted tree: the tip farthest from any tip is
+ * one end of a longest path, and the tip farthest from it is the other end.
+ *
+ * @param {Object} tree -- the phylotree.js tree object
+ * @return {Object} the calculated midpoint to root on: the node whose branch
+ *  (to its parent) holds the midpoint, and where on that branch it is, as a
+ *  fraction of the branch measured from the node, the form reroot() takes;
+ *  { location: root_node, breakpoint: 0 } when the root is the midpoint
  *
  */
 export function computeMidpoint(tree) {
@@ -12,76 +19,95 @@ export function computeMidpoint(tree) {
   }
 
   var bl = tree.branch_length_accessor;
-
-  // clear values left over from any previous call
-  tree.traverse_and_compute(function(node) {
-    delete node.max_path;
-    delete node.max_path_terminus;
-  });
-
-  tree.traverse_and_compute(function(node) {
-    if (node.parent) {
-      var my_longest_path_length = bl(node);
-      var my_longest_path_terminus;
-
-      if (tree.isLeafNode(node)) {
-        my_longest_path_terminus = node;
-        node.max_path = 0;
-        node.max_path_terminus = node;
-      } else {
-        my_longest_path_length += node.max_path;
-        my_longest_path_terminus = node.max_path_terminus;
-      }
-
-      if (
-        !node.parent.max_path ||
-        node.parent.max_path < my_longest_path_length
-      ) {
-        node.parent.max_path = my_longest_path_length;
-        node.parent.max_path_terminus = my_longest_path_terminus;
-      }
-    }
-  });
-
   var root_node = tree.getRootNode();
-  var longest_path_length = 0;
+  var tips = tree.getTips();
 
-  root_node.children.forEach(function(root_child) {
-    if (root_child.max_path_terminus !== root_node.max_path_terminus) {
-      var pl = root_child.max_path + bl(root_child);
-      if (pl >= longest_path_length) {
-        longest_path_length = pl;
-      }
-    }
-  });
-
-  if (root_node.max_path > longest_path_length) {
-    // not already midpoint rooted
-    longest_path_length = (longest_path_length + root_node.max_path) * 0.5;
-
-    // start traversing up from the deepest leaf to the root, until we find the
-    // half-way point
-
-    var root_on = root_node.max_path_terminus;
-
-    while (true) {
-      var current_bl = bl(root_on);
-      //console.log (current_bl, longest_path_length);
-      if (current_bl <= longest_path_length) {
-        longest_path_length -= current_bl;
-        root_on = root_on.parent;
-      } else {
-        //console.log ("Rooting on ", root_on, longest_path_length[0], current_bl);
-
-        return {
-          location: root_on,
-          breakpoint: longest_path_length / current_bl
-        };
-
-        //console.log ("Longest " + root_path (tree.getNodeByName(root_node.max_path_terminus.name)));
-        //console.log ("Second longest " + root_path (tree.getNodeByName(longest_path_length[1].name)));
-      }
-    }
+  if (tips.length < 2) {
+    return { location: root_node, breakpoint: 0 };
   }
+
+  // length of the branch between a node and its parent
+  function edge(node) {
+    var l = bl(node);
+    return Number.isFinite(l) ? l : 0;
+  }
+
+  // distances from `start` to every node, walking the tree as an undirected
+  // graph; returns [farthest tip, distance map]
+  function farthestTip(start) {
+    var dist = new Map([[start, 0]]),
+      stack = [start],
+      best = start;
+    while (stack.length) {
+      var n = stack.pop(),
+        d = dist.get(n),
+        next = (n.children || []).map(function(c) {
+          return [c, d + edge(c)];
+        });
+      if (n.parent) {
+        next.push([n.parent, d + edge(n)]);
+      }
+      next.forEach(function(p) {
+        if (!dist.has(p[0])) {
+          dist.set(p[0], p[1]);
+          stack.push(p[0]);
+        }
+      });
+      if (!n.children && dist.get(n) > dist.get(best)) {
+        best = n;
+      }
+    }
+    return [best, dist];
+  }
+
+  var u = farthestTip(tips[0])[0];
+  var found = farthestTip(u),
+    v = found[0],
+    diameter = found[1].get(v);
+
+  if (!(diameter > 0)) {
+    return { location: root_node, breakpoint: 0 };
+  }
+
+  // path u -> lca -> v
+  var up_from_u = u.ancestors(),
+    on_u_path = new Set(up_from_u),
+    lca = v.ancestors().find(function(n) {
+      return on_u_path.has(n);
+    });
+
+  var remaining = diameter / 2;
+
+  // up from u to the lca: the midpoint is `remaining` above the lower node
+  for (var x = u; x !== lca; x = x.parent) {
+    var lx = edge(x);
+    if (remaining <= lx) {
+      if (remaining === lx && x.parent === root_node) {
+        return { location: root_node, breakpoint: 0 };
+      }
+      return { location: x, breakpoint: lx > 0 ? remaining / lx : 0 };
+    }
+    remaining -= lx;
+  }
+
+  // down from the lca to v: walk the edges in order from the lca
+  var down = [];
+  for (var y = v; y !== lca; y = y.parent) {
+    down.unshift(y);
+  }
+  for (var i = 0; i < down.length; i++) {
+    var ly = edge(down[i]);
+    if (remaining <= ly) {
+      if (remaining === 0 && down[i].parent === root_node) {
+        return { location: root_node, breakpoint: 0 };
+      }
+      return {
+        location: down[i],
+        breakpoint: ly > 0 ? (ly - remaining) / ly : 0
+      };
+    }
+    remaining -= ly;
+  }
+
   return { location: root_node, breakpoint: 0 };
 }
