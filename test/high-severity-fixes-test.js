@@ -3,6 +3,10 @@
 // clustering-fixes-test.js.
 const tape = require("tape"),
   { JSDOM } = require("jsdom"),
+  fs = require("fs"),
+  os = require("os"),
+  path = require("path"),
+  { execFileSync } = require("child_process"),
   phylotree = require("../dist/phylotree");
 
 const Phylotree = phylotree.phylotree;
@@ -233,5 +237,22 @@ end;`;
     { type: "nexus" }
   );
   test.deepEqual(quoted.getTips().map(n => n.data.name).sort(), ["A [x]", "B"]);
+  test.end();
+});
+
+tape("tag-branches -s all: a node is tagged only when all its leaves are", function(test) {
+  const file = path.join(os.tmpdir(), "phylotree-tag-all-" + process.pid + ".nwk");
+  fs.writeFileSync(file, "(((FG_a:1,FG_b:1):1,bg_c:1):1,(bg_d:1,bg_e:1):1);");
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(__dirname, "../bin/phylotree-tag.js"), file, "-p", "FG", "-t", "Foreground", "-s", "all"],
+      { encoding: "utf8" }
+    ).trim();
+    test.ok(/\(FG_a\{Foreground\}:1,FG_b\{Foreground\}:1\)\{Foreground\}/.test(out), "(FG_a,FG_b) tagged: " + out);
+    test.ok(/bg_c:1\):1/.test(out), "((FG_a,FG_b),bg_c) not tagged: " + out);
+  } finally {
+    fs.unlinkSync(file);
+  }
   test.end();
 });
