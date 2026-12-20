@@ -63,7 +63,24 @@ tape("phylopart includes all root path segments", function(test) {
   let eu = new phylotree.phylotree(
     String(fs.readFileSync(__dirname + "/data/EU3031.txt"))
   );
-  test.equal(phylotree.phylopart(eu, 0.9, 0.045).length, 300);
+  // 300 with sums of distances to each node instead of pairwise distances
+  test.equal(phylotree.phylopart(eu, 0.9, 0.045).length, 288);
+  test.end();
+});
+
+tape("phylopart bins pairwise distances, not distances summed through the node", function(test) {
+  // X = ((A,B,C,D):5,E): the six pairs inside (A,B,C,D) are 2 apart, the four
+  // pairs with E are 7 apart, so X's median pairwise distance is 2. Summing
+  // the distances from X counted the inner pairs as 6 + 6 = 12.
+  let tree = new phylotree.phylotree(
+    "(((A:1,B:1,C:1,D:1)90:5,E:1)95:1,((F:20,G:20)90:1,H:20)90:1);"
+  );
+  // the unlabelled root counts as unsupported (missing value 0)
+  let clusters = phylotree.phylopart(tree, 0.5, 0.5, 0, 0.01);
+  let x = clusters.find(c => c.members.length === 5);
+  test.ok(x, "X is a cluster");
+  // within one histogram bin (500 bins over the 40-unit range: 0.08)
+  test.ok(x && Math.abs(x.median - 2) <= 0.1, "median " + (x && x.median));
   test.end();
 });
 
