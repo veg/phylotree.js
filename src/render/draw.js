@@ -1073,6 +1073,12 @@ class TreeRender {
       // multiplies it by this.radius
       px_per_unit = (this.radius * this.scales[1]) / this.size[1];
 
+      // angles span the same circumference as above (d.angle, text_angle and
+      // the annular shift use effective_span): with fit-to-size, size[0] is
+      // the requested height, and using it put the tips on a different
+      // angle from their labels and left a gap in the circle
+      const polar_size = [effective_span, this.size[1]];
+
       this.phylotree.nodes.each(d => {
         if (!shown(d)) return;
         cartesianToPolar(
@@ -1081,7 +1087,7 @@ class TreeRender {
           annular_shift,
           this.radial_center,
           this.scales,
-          this.size
+          polar_size
         );
 
         max_r = Math.max(max_r, d.radius);
@@ -1113,7 +1119,7 @@ class TreeRender {
               annular_shift,
               this.radial_center,
               this.scales,
-              this.size
+              polar_size
             );
             return [z.x, z.y];
           });

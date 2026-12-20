@@ -142,3 +142,35 @@ tape("the menu's reroot does not redraw the detached display", function(test) {
   restore();
   test.end();
 });
+
+// 48 tips at four depths, in a radial fit-to-size layout of 500 x 500
+function renderRadialFitToSize() {
+  const newick =
+    "(" + Array.from({ length: 48 }, (_, i) => `t${i}:${(0.2 + (i % 4) * 0.1).toFixed(1)}`).join(",") + ");";
+  const tree = new Phylotree(newick);
+  const display = render(tree, {
+    "is-radial": true,
+    "align-tips": true,
+    "top-bottom-spacing": "fit-to-size",
+    "left-right-spacing": "fit-to-size",
+    width: 500,
+    height: 500
+  });
+  return { tree, display };
+}
+
+tape("radial fit-to-size: labels are rotated to their tip's angle", function(test) {
+  const restore = setupDom();
+  const { tree } = renderRadialFitToSize();
+  let worst = 0;
+  tree.getTips().forEach(t => {
+    const fromLabel = t.text_angle - (t.text_align === "end" ? 180 : 0);
+    const gap = Math.abs((((fromLabel - (t.angle * 180) / Math.PI) % 360) + 540) % 360 - 180);
+    worst = Math.max(worst, gap);
+  });
+  test.ok(worst < 1e-6, "label rotation matches the tip's angle (worst gap " + worst + " degrees)");
+  const angles = tree.getTips().map(t => (t.angle * 180) / Math.PI);
+  test.ok(Math.max(...angles) - Math.min(...angles) > 340, "the tips go round the whole circle");
+  restore();
+  test.end();
+});
